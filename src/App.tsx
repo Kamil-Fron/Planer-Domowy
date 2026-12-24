@@ -51,6 +51,7 @@ import {
 } from './storage';
 import {
   subscribeToFirebaseAuthState,
+  getFirebaseAuth,
   subscribeToHouseholdFirestore,
   saveHouseholdToFirestore,
   isFirebaseConfigured,
@@ -128,6 +129,18 @@ export default function App() {
   const [household, setHousehold] = useState<Household | null>(loadHousehold);
   const [currentUser, setCurrentUser] = useState<UserProfile>(loadUserProfile);
   const [isGuestMode, setIsGuestMode] = useState<boolean>(false);
+  const [hydration,setHydration]=useState<'loading'|'ready'|'error'>(()=>isFirebaseConfigured()?'loading':'ready');
+  const [hydrationAttempt,setHydrationAttempt]=useState(0);
+  const [guestBlocked,setGuestBlocked]=useState(false);
+  const authGeneration=useRef(0);
+  const readyAccount=useRef<string|null>(null);
+  const cachedUser=useRef(loadUserProfile());
+  const canUseData=hydration==='ready' && (isGuestMode || (!!currentUser.id && readyAccount.current===currentUser.id));
+  const canPersist=canUseData&&(!isGuestMode||!cachedUser.current.id);
+  const canSync=canUseData && !!currentUser.id && getFirebaseAuth()?.currentUser?.uid===currentUser.id;
+  const cloudReady=(uid:string)=>readyAccount.current===uid && getFirebaseAuth()?.currentUser?.uid===uid;
+  const retryHydration=()=>{authGeneration.current++;readyAccount.current=null;setHydration('loading');setHydrationAttempt(n=>n+1)};
+  const resetCollections=()=>{setTransactions([]);setBills([]);setBudgetLimits([]);setShoppingLists([]);setShoppingItems([]);setNotifications([]);setMortgages([]);setDebts([]);};
   const [isHouseholdModalOpen, setIsHouseholdModalOpen] = useState(false);
   const [isDataSafetyModalOpen, setIsDataSafetyModalOpen] = useState(false);
   const [householdModalTab, setHouseholdModalTab] = useState<'household' | 'firebase_config' | 'pwa' | 'delete_data'>('household');
@@ -140,8 +153,8 @@ export default function App() {
   const [bannerNotification, setBannerNotification] = useState<AppNotification | null>(null);
   const [toastFeedback, setToastFeedback] = useState<ToastData | null>(null);
   const [isSyncing, setIsSyncing] = useState(false);
-  const [syncStatus, setSyncStatus] = useState<'synced' | 'saving' | 'error' | 'offline'>('synced');
-  const [lastSyncedAt, setLastSyncedAt] = useState<Date | null>(() => new Date());
+  const [syncStatus, setSyncStatus] = useState<'synced' | 'saving' | 'error' | 'offline'>('offline');
+  const [lastSyncedAt, setLastSyncedAt] = useState<Date | null>(null);
   const [syncErrorMessage, setSyncErrorMessage] = useState<string | null>(null);
 
   // Oczekująca prośba o dołączenie do cudzego gospodarstwa domowego
@@ -378,12 +391,12 @@ export default function App() {
 
   // Real-time listener for pending join request status (automatically transitions user when admin approves)
   useEffect(() => {
-    if (!pendingJoinInfo || !pendingJoinInfo.householdId) return;
-
+    if (!canSync || !pendingJoinInfo || !pendingJoinInfo.householdId) return;
+    const generation=authGeneration.current;
     const unsubscribe = subscribeToHouseholdFirestore(
       pendingJoinInfo.householdId,
       (cloudHousehold) => {
-        if (!cloudHousehold) return;
+        if (!cloudReady(currentUser.id)||authGeneration.current!==generation||!cloudHousehold) return;
 
         const myEmail = (currentUser.email || '').trim().toLowerCase();
         const myId = currentUser.id;
@@ -492,11 +505,11 @@ export default function App() {
     return () => {
       unsubscribe();
     };
-  }, [pendingJoinInfo, currentUser]);
+  }, [pendingJoinInfo, currentUser,canSync]);
 
   // Auto-subscribe device to push notifications if permission is already granted
   useEffect(() => {
-    if (!currentUser?.isLoggedIn || !household?.id) return;
+    if (!canSync || !currentUser?.isLoggedIn || !household?.id) return;
     if (typeof window === 'undefined' || !isPushSupported()) return;
 
     if (Notification.permission === 'granted') {
@@ -506,11 +519,11 @@ export default function App() {
         userName: currentUser.name || 'Domownik',
       })
         .then(({ subscription }) => {
-          if (subscription && household?.id) {
+          if (cloudReady(currentUser.id)&&subscription&&household?.id) {
             const subJson = subscription.toJSON();
             if (subJson.endpoint && subJson.keys?.p256dh && subJson.keys?.auth) {
               setHousehold((prev) => {
-                if (!prev) return null;
+                if (!prev||prev.id!==household.id||!cloudReady(currentUser.id)) return prev;
                 const existingSubs = prev.pushSubscriptions || [];
                 const filteredSubs = existingSubs.filter((s) => s.endpoint !== subJson.endpoint);
                 const newSub = {
@@ -540,12 +553,13 @@ export default function App() {
         })
         .catch(() => {});
     }
-  }, [currentUser?.id, currentUser?.isLoggedIn, household?.id]);
+  }, [currentUser?.id, currentUser?.isLoggedIn, household?.id,canSync]);
 
   // Synchronizuj rachunki z serwerem dla automatycznych powiadomień w tle
   useEffect(() => {
-    if (!household?.id || !bills || bills.length === 0) return;
+    if (!canSync || !household?.id || !bills || bills.length === 0) return;
     const timeout = setTimeout(() => {
+      if(!cloudReady(currentUser.id))return;
       fetch('/api/sync-household-bills', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -556,7 +570,7 @@ export default function App() {
       }).catch(() => {});
     }, 1500);
     return () => clearTimeout(timeout);
-  }, [household?.id, bills]);
+  }, [household?.id,bills,canSync]);
 
   // Household Admin Permission Check
   const isHouseholdAdmin =
@@ -1017,153 +1031,103 @@ export default function App() {
     });
   };
 
-  // 1. Subscribe to Firebase Auth state on mount (ensures independent user isolation)
+  // The auth subscription is the single owner of account hydration.  No editable
+  // dashboard or data-persistence effects until the authoritative initial read finishes.
   useEffect(() => {
-    const unsubAuth = subscribeToFirebaseAuthState(async (user) => {
-      if (user) {
-        setCurrentUser({
-          ...user,
-          isLoggedIn: true,
-        });
-
-        // Pobierz profil użytkownika z Firestore i załaduj jego aktywny dom
-        if (isFirebaseConfigured()) {
-          try {
-            const profileData = await getUserProfileFromFirestore(user.id);
-            let targetHouseholdId = profileData?.activeHouseholdId;
-
-            // Jeśli profil nie ma aktywnego domu, sprawdź czy użytkownik nie został zaproszony przez email do istniejącego domu
-            if (!targetHouseholdId && user.email) {
-              const invitedHouseholds = await findHouseholdsByMemberEmail(user.email);
-              if (invitedHouseholds.length > 0) {
-                targetHouseholdId = invitedHouseholds[0].id;
-                // Zaktualizuj activeHouseholdId w profilu
-                await saveUserProfileToFirestore(user, targetHouseholdId);
-              }
-            }
-
-            if (targetHouseholdId) {
-              const cloudHousehold = await getHouseholdFromFirestore(targetHouseholdId);
-              if (cloudHousehold) {
-                // Zaktualizuj wpis członka o rzeczywiste dane zalogowanego użytkownika
-                let updatedMembers = cloudHousehold.members || [];
-                let memberChanged = false;
-                const memberIndex = updatedMembers.findIndex(
-                  (m) =>
-                    m.id === user.id ||
-                    (user.email && m.email && m.email.trim().toLowerCase() === user.email.trim().toLowerCase())
-                );
-
-                if (memberIndex >= 0) {
-                  if (
-                    updatedMembers[memberIndex].id !== user.id ||
-                    updatedMembers[memberIndex].name !== user.name ||
-                    updatedMembers[memberIndex].avatarUrl !== user.avatarUrl
-                  ) {
-                    updatedMembers[memberIndex] = {
-                      ...updatedMembers[memberIndex],
-                      id: user.id,
-                      name: user.name || updatedMembers[memberIndex].name,
-                      email: user.email || updatedMembers[memberIndex].email,
-                      avatarUrl: user.avatarUrl || updatedMembers[memberIndex].avatarUrl,
-                    };
-                    memberChanged = true;
-                  }
-                }
-
-                setHousehold({
-                  id: cloudHousehold.id,
-                  name: cloudHousehold.name,
-                  inviteCode: cloudHousehold.inviteCode,
-                  createdAt: cloudHousehold.createdAt,
-                  createdBy: cloudHousehold.createdBy,
-                  members: updatedMembers,
-                  pushSubscriptions: cloudHousehold.pushSubscriptions || [],
-                  syncStatus: 'synced',
-                  cloudProvider: 'firebase',
-                });
-
-                // Directly assign cloud data as source of truth for logged in account
-                const cloudTxs = cloudHousehold.transactions || [];
-                const cloudBills = cloudHousehold.bills || [];
-                const cloudLimits = cloudHousehold.budgetLimits || [];
-                const cloudLists = cloudHousehold.shoppingLists || [];
-                const cloudItems = cloudHousehold.shoppingItems || [];
-                const cloudNotifs = cloudHousehold.notifications || [];
-
-                setTransactions(cloudTxs);
-                saveTransactions(cloudTxs);
-
-                setBills(cloudBills);
-                saveBills(cloudBills);
-
-                setBudgetLimits(cloudLimits);
-                saveBudgetLimits(cloudLimits);
-
-                setShoppingLists(cloudLists);
-                saveShoppingLists(cloudLists);
-
-                setShoppingItems(cloudItems);
-                saveShoppingItems(cloudItems);
-
-                setNotifications(cloudNotifs);
-                saveNotifications(cloudNotifs);
-
-                setSyncStatus('synced');
-                setLastSyncedAt(new Date());
-                hasUnsavedLocalChanges.current = false;
-
-                if (memberChanged) {
-                  await saveHouseholdToFirestore(cloudHousehold.id, {
-                    ...cloudHousehold,
-                    members: updatedMembers,
-                  });
-                }
-              }
-            } else {
-              // Użytkownik nie ma jeszcze przypisanego żadnego domu - wyczyść stale dane z innego konta
-              setHousehold(null);
-              setTransactions([]);
-              saveTransactions([]);
-              setBills([]);
-              saveBills([]);
-              setBudgetLimits([]);
-              saveBudgetLimits([]);
-              setShoppingLists([]);
-              saveShoppingLists([]);
-              setShoppingItems([]);
-              saveShoppingItems([]);
-              setNotifications([]);
-              saveNotifications([]);
-              hasUnsavedLocalChanges.current = false;
-            }
-          } catch (e) {
-            console.warn('Błąd pobierania powiązanego profilu/domu:', e);
+    let active=true;
+    const hydrate=async(user:UserProfile|null)=>{
+      const generation=++authGeneration.current;
+      readyAccount.current=null;
+      hasUnsavedLocalChanges.current=false;
+      isInitialFirestoreLoad.current=true;
+      isIncomingFirestoreUpdate.current=false;
+      setIsSyncing(false);setSyncStatus('offline');setLastSyncedAt(null);setSyncErrorMessage(null);
+      setIsQuickAddOpen(false);
+      const valid=()=>active&&authGeneration.current===generation&&(!user||getFirebaseAuth()?.currentUser?.uid===user.id);
+      if(!user){
+        setCurrentUser({id:'',name:'Gość',email:'',isLoggedIn:false});
+        setHousehold(null);setHydration('ready');return;
+      }
+      setIsGuestMode(false);setHydration('loading');
+      try{
+        const profile=await getUserProfileFromFirestore(user.id,true);
+        if(!valid())return;
+        let homeId=profile?.activeHouseholdId;
+        if(homeId===undefined&&user.email){
+          const invited=await findHouseholdsByMemberEmail(user.email,true);
+          if(!valid())return;
+          if(invited.length>1)throw Error('Ambiguous membership');
+          if(invited.length===1){
+            homeId=invited[0].id;
+            await saveUserProfileToFirestore(user,homeId,true);
+            if(!valid())return;
           }
         }
-      } else {
-        setCurrentUser({
-          id: '',
-          name: 'Gość',
-          email: '',
-          isLoggedIn: false,
-        });
-        setHousehold(null);
-        hasUnsavedLocalChanges.current = false;
+        if(!homeId){
+          // A confirmed new account is not a temporarily empty existing household.
+          await saveUserProfileToFirestore(user);
+          if(!valid())return;
+          if(cachedUser.current.id!==user.id){
+            // Preserve a previously cached account until this new account is confirmed.
+            setPendingJoinInfo(null);
+          }
+          setHousehold(null);resetCollections();setCurrentUser(user);
+          readyAccount.current=user.id;cachedUser.current=user;setHydration('ready');
+          return;
+        }
+        const home=await getHouseholdFromFirestore(homeId,true);
+        if(!valid())return;
+        if(!home||home.id!==homeId||!Array.isArray(home.members))throw Error('Missing household');
+        const index=home.members.findIndex(m=>m.id===user.id||(user.email&&m.email?.trim().toLowerCase()===user.email.trim().toLowerCase()));
+        if(index<0)throw Error('Missing membership');
+        // Required collections cannot silently become [] after a partial or failed fetch.
+        const required=[home.transactions,home.bills,home.budgetLimits,home.shoppingLists,home.shoppingItems];
+        if(required.some(v=>!Array.isArray(v)))throw Error('Incomplete household');
+        if([home.notifications,home.mortgages,home.debts].some(v=>v!=null&&!Array.isArray(v)))throw Error('Incomplete household');
+        const member=home.members[index];
+        const changed=member.id!==user.id||member.name!==user.name||member.avatarUrl!==user.avatarUrl;
+        const members=changed?home.members.map((m,i)=>i===index?{...m,id:user.id,name:user.name||m.name,email:user.email||m.email,avatarUrl:user.avatarUrl||m.avatarUrl}:m):home.members;
+        if(changed){
+          // Update only membership metadata, never write stale financial collections during login.
+          try{await saveHouseholdToFirestore(home.id,{members});}catch{/* existing read is valid; metadata can wait */}
+          if(!valid())return;
+        }
+        await saveUserProfileToFirestore(user);
+        if(!valid())return;
+        if(cachedUser.current.id!==user.id)setPendingJoinInfo(null);
+        setHousehold({id:home.id,name:home.name,inviteCode:home.inviteCode,createdAt:home.createdAt,createdBy:home.createdBy,members,
+          pendingRequests:home.pendingRequests||[],pushSubscriptions:home.pushSubscriptions||[],syncStatus:'synced',cloudProvider:'firebase'});
+        setTransactions(home.transactions);setBills(home.bills);setBudgetLimits(home.budgetLimits);
+        setShoppingLists(home.shoppingLists);setShoppingItems(home.shoppingItems);setNotifications(home.notifications??[]);
+        setMortgages(home.mortgages??[]);setDebts((home.debts??[]).map(d=>d.initialPaidAmount===undefined?
+          {...d,initialPaidAmount:Math.max(0,Math.round(((d.paidAmount||0)-(d.paymentsHistory||[]).reduce((sum,p)=>sum+(p.principalAmount??p.amount),0))*100)/100)}:d));
+        knownNotificationIds.current=new Set((home.notifications??[]).map(n=>n.id));
+        setCurrentUser(user);readyAccount.current=user.id;cachedUser.current=user;
+        setSyncStatus('synced');setLastSyncedAt(new Date());setHydration('ready');
+      }catch{
+        if(valid()){readyAccount.current=null;setSyncStatus('error');setHydration('error');}
       }
-    });
-
-    return () => unsubAuth();
-  }, []);
+    };
+    let unsub=()=>{};
+    if(!isFirebaseConfigured())void hydrate(null);
+    else {
+      try {
+        if(!getFirebaseAuth())throw Error('Auth unavailable');
+        unsub=subscribeToFirebaseAuthState(hydrate);
+      }catch{setHydration('error');setSyncStatus('error');}
+    }
+    return ()=>{active=false;authGeneration.current++;readyAccount.current=null;unsub();};
+  },[hydrationAttempt]);
 
   // 2. Real-time sync with Cloud Firestore when household is present
   useEffect(() => {
-    if (!household?.id || !isFirebaseConfigured()) return;
-
+    if (!canSync || !household?.id || !isFirebaseConfigured()) return;
+    const uid=currentUser.id;
+    const generation=authGeneration.current;
     const unsubscribe = subscribeToHouseholdFirestore(
       household.id,
-      (cloudData, hasPendingWrites) => {
-        if (!cloudData) return;
+      (cloudData, hasPendingWrites, fromCache) => {
+        if (!cloudReady(uid)||authGeneration.current!==generation||!cloudData||fromCache) return;
         // Don't overwrite if the user is in the middle of active local typing/mutation
         if (hasUnsavedLocalChanges.current && hasPendingWrites) return;
 
@@ -1264,10 +1228,11 @@ export default function App() {
         setLastSyncedAt(new Date());
 
         setTimeout(() => {
-          isIncomingFirestoreUpdate.current = false;
+          if(cloudReady(uid)&&authGeneration.current===generation)isIncomingFirestoreUpdate.current = false;
         }, 300);
       },
       (error) => {
+        if(!cloudReady(uid)||authGeneration.current!==generation)return;
         console.warn('Firestore subscription status:', error?.message);
         setSyncStatus('error');
         setSyncErrorMessage(error?.message || 'Błąd subskrypcji Firestore');
@@ -1275,15 +1240,17 @@ export default function App() {
     );
 
     return () => unsubscribe();
-  }, [household?.id]);
+  }, [household?.id,currentUser.id,canSync]);
 
   // 3. Auto sync changes to Firestore (debounced)
   useEffect(() => {
-    if (isIncomingFirestoreUpdate.current) return;
+    if (!canSync || isIncomingFirestoreUpdate.current) return;
     if (!hasUnsavedLocalChanges.current) return;
     if (!household?.id || !isFirebaseConfigured()) return;
 
+    const uid=currentUser.id,generation=authGeneration.current;
     const timer = setTimeout(async () => {
+      if(!cloudReady(uid)||authGeneration.current!==generation)return;
       // Guard against race conditions
       if (isIncomingFirestoreUpdate.current || !hasUnsavedLocalChanges.current) return;
 
@@ -1309,77 +1276,93 @@ export default function App() {
           pushSubscriptions: household.pushSubscriptions || [],
           lastUpdatedBy: currentUser.email || currentUser.name,
         });
+        if(!cloudReady(uid)||authGeneration.current!==generation)return;
         hasUnsavedLocalChanges.current = false;
         setSyncStatus('synced');
         setLastSyncedAt(new Date());
         setSyncErrorMessage(null);
       } catch (err: any) {
+        if(!cloudReady(uid)||authGeneration.current!==generation)return;
         console.warn('Błąd synchronizacji z Firestore:', err);
         setSyncStatus('error');
         setSyncErrorMessage(err?.message || 'Błąd zapisu do Firestore');
       } finally {
-        setIsSyncing(false);
+        if(cloudReady(uid)&&authGeneration.current===generation)setIsSyncing(false);
       }
     }, 600);
 
     return () => clearTimeout(timer);
-  }, [transactions, bills, budgetLimits, shoppingLists, shoppingItems, notifications, mortgages, debts, household?.id, currentUser]);
+  }, [transactions, bills, budgetLimits, shoppingLists, shoppingItems, notifications, mortgages, debts, household?.id, currentUser,canSync]);
 
   // 4. Persistence to LocalStorage fallback
   useEffect(() => {
+    if(!canPersist)return;
     saveTransactions(transactions);
-  }, [transactions]);
+  }, [transactions,canPersist]);
 
   useEffect(() => {
+    if(!canPersist)return;
     saveBills(bills);
-  }, [bills]);
+  }, [bills,canPersist]);
 
   useEffect(() => {
+    if(!canPersist)return;
     saveBudgetLimits(budgetLimits);
-  }, [budgetLimits]);
+  }, [budgetLimits,canPersist]);
 
   useEffect(() => {
+    if(!canPersist)return;
     saveShoppingLists(shoppingLists);
-  }, [shoppingLists]);
+  }, [shoppingLists,canPersist]);
 
   useEffect(() => {
+    if(!canPersist)return;
     saveShoppingItems(shoppingItems);
-  }, [shoppingItems]);
+  }, [shoppingItems,canPersist]);
 
   useEffect(() => {
+    if(!canPersist)return;
     saveNotifications(notifications);
-  }, [notifications]);
+  }, [notifications,canPersist]);
 
   useEffect(() => {
+    if(!canPersist)return;
     saveMortgages(mortgages);
-  }, [mortgages]);
+  }, [mortgages,canPersist]);
 
   useEffect(() => {
+    if(!canPersist)return;
     saveDebts(debts);
-  }, [debts]);
+  }, [debts,canPersist]);
 
   useEffect(() => {
+    if(!canPersist)return;
     savePushSetting(pushEnabled);
-  }, [pushEnabled]);
+  }, [pushEnabled,canPersist]);
 
   useEffect(() => {
+    if(!canPersist)return;
     saveHousehold(household);
-  }, [household]);
+  }, [household,canPersist]);
 
   useEffect(() => {
+    if(!canPersist)return;
     saveUserProfile(currentUser);
-  }, [currentUser]);
+  }, [currentUser,canPersist]);
 
   // 5. Check background bill notifications
   useEffect(() => {
+    if(!canUseData)return;
     if (bills.length > 0 && pushEnabled) {
       checkAndTriggerBillNotifications(bills);
     }
-  }, [bills, pushEnabled]);
+  }, [bills, pushEnabled,canUseData]);
 
   // 6. Synchronizuj rachunki z serwerem, aby demon w tle mógł wysyłać Web Push 24/7 przy wyłączonej aplikacji
   useEffect(() => {
-    const targetHouseholdId = household?.id || 'default';
+    if(!canUseData)return;
+    if(!canSync||!household?.id)return;
+    const targetHouseholdId = household.id;
     if (bills.length > 0) {
       fetch('/api/sync-household-bills', {
         method: 'POST',
@@ -1390,7 +1373,7 @@ export default function App() {
         }),
       }).catch((err) => console.warn('Błąd synchronizacji rachunków z serwerem:', err));
     }
-  }, [household?.id, bills]);
+  }, [household?.id, bills,canUseData]);
 
   // Handlers for Transactions
   const handleAddTransaction = (
@@ -2743,66 +2726,17 @@ export default function App() {
   };
 
   // User Profile & Household Handlers
-  const handleLoginSuccess = async (user: UserProfile) => {
-    setCurrentUser(user);
-    saveUserProfile(user);
-
-    if (isFirebaseConfigured() && user.id) {
-      try {
-        const profile = await getUserProfileFromFirestore(user.id);
-        if (profile?.activeHouseholdId) {
-          const cloudH = await getHouseholdFromFirestore(profile.activeHouseholdId);
-          if (cloudH) {
-            setHousehold({
-              id: cloudH.id,
-              name: cloudH.name,
-              inviteCode: cloudH.inviteCode,
-              createdAt: cloudH.createdAt,
-              createdBy: cloudH.createdBy,
-              members: cloudH.members || [],
-              pushSubscriptions: cloudH.pushSubscriptions || [],
-              syncStatus: 'synced',
-              cloudProvider: 'firebase',
-            });
-            const cloudTxs = cloudH.transactions || [];
-            const cloudBills = cloudH.bills || [];
-            const cloudLimits = cloudH.budgetLimits || [];
-            const cloudLists = cloudH.shoppingLists || [];
-            const cloudItems = cloudH.shoppingItems || [];
-            const cloudNotifs = cloudH.notifications || [];
-
-            setTransactions(cloudTxs);
-            saveTransactions(cloudTxs);
-
-            setBills(cloudBills);
-            saveBills(cloudBills);
-
-            setBudgetLimits(cloudLimits);
-            saveBudgetLimits(cloudLimits);
-
-            setShoppingLists(cloudLists);
-            saveShoppingLists(cloudLists);
-
-            setShoppingItems(cloudItems);
-            saveShoppingItems(cloudItems);
-
-            setNotifications(cloudNotifs);
-            saveNotifications(cloudNotifs);
-
-            hasUnsavedLocalChanges.current = false;
-          }
-        }
-      } catch (err) {
-        console.warn('Błąd ładowania danych po logowaniu:', err);
-      }
-    }
+  const handleLoginSuccess = async (_user:UserProfile) => {
+    // Firebase's auth listener already owns hydration.
   };
 
   const handleLogout = async () => {
+    authGeneration.current++;readyAccount.current=null;
     try {
       await logoutFromFirebase();
     } catch (e) {
       console.warn('Logout warning:', e);
+      retryHydration();return;
     }
     setCurrentUser({
       id: '',
@@ -2812,6 +2746,7 @@ export default function App() {
     });
     setHousehold(null);
     setIsGuestMode(false);
+    cachedUser.current={id:'',name:'Gość',email:'',isLoggedIn:false};
 
     // Reset local data to isolate accounts completely
     setTransactions([]);
@@ -2828,6 +2763,7 @@ export default function App() {
     saveNotifications([]);
     setMortgages([]);
     saveMortgages([]);
+    setDebts([]);saveDebts([]);
     hasUnsavedLocalChanges.current = false;
   };
 
@@ -3368,18 +3304,30 @@ export default function App() {
     });
   };
 
+  if(hydration==='loading')return <main className="p-6" role="status">Wczytuję konto i gospodarstwo…</main>;
+  if(hydration==='error')return <main className="p-6" role="alert">
+    Nie udało się potwierdzić danych gospodarstwa. Nie zapisano zmian. Sprawdź połączenie.
+    <button className="m-4 underline" onClick={retryHydration}>Ponów</button>
+    <button className="m-4 underline" onClick={()=>void logoutFromFirebase()}>Wyloguj</button>
+  </main>;
+
   // IF NOT LOGGED IN AND NOT IN GUEST MODE: Show dedicated Login Screen directly
   if (!currentUser.isLoggedIn && !isGuestMode) {
     return (
       <>
         <LoginScreen
           onLoginSuccess={handleLoginSuccess}
-          onContinueAsGuest={() => setIsGuestMode(true)}
+          onContinueAsGuest={() => {
+            if(cachedUser.current.id){setGuestBlocked(true);return;}
+            setHousehold(null);setIsGuestMode(true);
+          }}
           onOpenFirebaseConfig={() => {
             setHouseholdModalTab('firebase_config');
             setIsHouseholdModalOpen(true);
           }}
         />
+
+        {guestBlocked&&<p role="alert" className="p-4 text-center">Na tym urządzeniu zachowano kopię poprzedniego konta. Zaloguj się do niego, a potem wyloguj, aby bezpiecznie skorzystać z trybu gościa.</p>}
 
         {/* Firebase Config Modal accessible from Login Screen */}
         <HouseholdModal

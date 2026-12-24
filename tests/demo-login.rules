@@ -1,0 +1,14 @@
+rules_version = '2';
+// Synthetic project only. Never deploy.
+service cloud.firestore {
+ match /databases/{database}/documents {
+  function demo(){return request.auth!=null&&request.auth.uid in ['synthetic-a','synthetic-b','synthetic-c','synthetic-d'];}
+  match /users/{uid} {allow read,write:if demo()&&request.auth.uid==uid;}
+  match /households/{id} {
+   allow get:if demo()&&request.auth.uid!='synthetic-a';
+   allow list:if demo();
+   allow update:if demo()&&request.auth.uid=='synthetic-b';
+  }
+  match /test/connection {allow get:if demo();}
+ }
+}

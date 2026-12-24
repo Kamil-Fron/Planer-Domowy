@@ -19,6 +19,7 @@ import {
   query,
   where,
   getDocs,
+  getDocsFromServer,
   Firestore,
   Unsubscribe,
 } from 'firebase/firestore';
@@ -283,8 +284,7 @@ export async function loginWithGoogleFirebase(): Promise<UserProfile | null> {
       isLoggedIn: true,
     };
 
-    // Zapisz/zaktualizuj profil w Firestore
-    await saveUserProfileToFirestore(userProfile);
+    // The auth subscription owns profile/home hydration and profile persistence.
 
     return userProfile;
   } catch (error: any) {
@@ -398,10 +398,10 @@ export function sanitizeForFirestore<T>(data: T): T {
  */
 export async function saveUserProfileToFirestore(
   user: UserProfile,
-  activeHouseholdId?: string
+  activeHouseholdId?: string, strict = false
 ): Promise<void> {
   const db = getFirestoreDb();
-  if (!db || !user.id) return;
+  if (!db || !user.id || (strict&&getFirebaseAuth()?.currentUser?.uid!==user.id)){if(strict)throw Error('Profile unavailable');return;}
 
   const targetPath = `users/${user.id}`;
   try {
@@ -418,6 +418,7 @@ export async function saveUserProfileToFirestore(
     }
     await setDoc(userRef, sanitizeForFirestore(updatePayload), { merge: true });
   } catch (error) {
+    if(strict)throw error;
     console.warn('Błąd zapisu profilu użytkownika do Firestore:', error);
   }
 }
@@ -426,20 +427,21 @@ export async function saveUserProfileToFirestore(
  * Pobranie profilu użytkownika z Firestore (/users/{userId})
  */
 export async function getUserProfileFromFirestore(
-  userId: string
+  userId: string, strict = false
 ): Promise<{ id: string; name?: string; email?: string; avatarUrl?: string; activeHouseholdId?: string } | null> {
   const db = getFirestoreDb();
-  if (!db || !userId) return null;
+  if (!db || !userId){if(strict)throw Error('Profile unavailable');return null;}
 
   const targetPath = `users/${userId}`;
   try {
     const userRef = doc(db, 'users', userId);
-    const snap = await getDoc(userRef);
+    const snap = strict ? await getDocFromServer(userRef) : await getDoc(userRef);
     if (snap.exists()) {
       return snap.data() as any;
     }
     return null;
   } catch (error) {
+    if(strict)throw error;
     console.warn('Błąd odczytu profilu użytkownika z Firestore:', error);
     return null;
   }
@@ -497,20 +499,21 @@ export async function saveHouseholdToFirestore(
  * Pobranie danych gospodarstwa domowego po ID
  */
 export async function getHouseholdFromFirestore(
-  householdId: string
+  householdId: string, strict = false
 ): Promise<HouseholdFirestoreData | null> {
   const db = getFirestoreDb();
-  if (!db || !householdId) return null;
+  if (!db || !householdId){if(strict)throw Error('Household unavailable');return null;}
 
   const targetPath = `households/${householdId}`;
   try {
     const householdRef = doc(db, 'households', householdId);
-    const snap = await getDoc(householdRef);
+    const snap = strict ? await getDocFromServer(householdRef) : await getDoc(householdRef);
     if (snap.exists()) {
       return snap.data() as HouseholdFirestoreData;
     }
     return null;
   } catch (error) {
+    if(strict)throw error;
     console.warn('Błąd pobierania domu:', error);
     return null;
   }
@@ -566,15 +569,16 @@ export async function findHouseholdByInviteCode(
  * Wyszukanie gospodarstw domowych, do których użytkownik został zaproszony po adresie e-mail
  */
 export async function findHouseholdsByMemberEmail(
-  email: string
+  email: string, strict = false
 ): Promise<HouseholdFirestoreData[]> {
   const db = getFirestoreDb();
-  if (!db || !email) return [];
+  if (!db || !email){if(strict)throw Error('Membership lookup unavailable');return [];}
 
   const cleanEmail = email.trim().toLowerCase();
   const targetPath = `households`;
   try {
-    const allHouseholdsSnap = await getDocs(collection(db, 'households'));
+    const ref=collection(db,'households');
+    const allHouseholdsSnap = strict ? await getDocsFromServer(ref) : await getDocs(ref);
     const matched: HouseholdFirestoreData[] = [];
     for (const docSnap of allHouseholdsSnap.docs) {
       const data = docSnap.data() as HouseholdFirestoreData;
@@ -589,6 +593,7 @@ export async function findHouseholdsByMemberEmail(
     }
     return matched;
   } catch (error) {
+    if(strict)throw error;
     console.warn('Błąd wyszukiwania gospodarstw po adresie email:', error);
     return [];
   }
@@ -599,7 +604,7 @@ export async function findHouseholdsByMemberEmail(
  */
 export function subscribeToHouseholdFirestore(
   householdId: string,
-  onUpdate: (data: HouseholdFirestoreData, hasPendingWrites?: boolean) => void,
+  onUpdate: (data: HouseholdFirestoreData, hasPendingWrites?: boolean, fromCache?: boolean) => void,
   onError?: (err: any) => void
 ): Unsubscribe {
   const db = getFirestoreDb();
@@ -611,10 +616,11 @@ export function subscribeToHouseholdFirestore(
   const householdRef = doc(db, 'households', householdId);
   return onSnapshot(
     householdRef,
+    {includeMetadataChanges:true},
     (snapshot) => {
       if (snapshot.exists()) {
         const data = snapshot.data() as HouseholdFirestoreData;
-        onUpdate(data, snapshot.metadata.hasPendingWrites);
+        onUpdate(data, snapshot.metadata.hasPendingWrites, snapshot.metadata.fromCache);
       }
     },
     (err) => {

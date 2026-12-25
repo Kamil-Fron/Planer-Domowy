@@ -1,3 +1,4 @@
+import { publishReadonlyProjection } from './financeReadonlyProjection';
 import { initializeApp, getApps, getApp, FirebaseApp } from 'firebase/app';
 import {
   getAuth,
@@ -757,3 +758,11 @@ export async function cancelPendingJoinRequestFirestore(
   }
 }
 
+
+/** Separate derivative, never changes the household or the proposal inbox. */
+export async function refreshReadonlyFinanceProjection(householdId: string, uid: string): Promise<void> {
+  if(import.meta.env.VITE_FINANSISTA_READONLY !== 'true')return;
+  const db=getFirestoreDb(),auth=getFirebaseAuth(),user=auth?.currentUser;
+  if(!db||!user||user.uid!==uid||user.isAnonymous||!user.emailVerified||!householdId)return;
+  await publishReadonlyProjection(db,householdId,uid,()=>auth?.currentUser?.uid===uid);
+}

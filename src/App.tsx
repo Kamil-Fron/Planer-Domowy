@@ -53,6 +53,7 @@ import {
   subscribeToFirebaseAuthState,
   getFirebaseAuth,
   subscribeToHouseholdFirestore,
+  refreshReadonlyFinanceProjection,
   saveHouseholdToFirestore,
   isFirebaseConfigured,
   getUserProfileFromFirestore,
@@ -1128,6 +1129,7 @@ export default function App() {
       household.id,
       (cloudData, hasPendingWrites, fromCache) => {
         if (!cloudReady(uid)||authGeneration.current!==generation||!cloudData||fromCache) return;
+        if (!hasPendingWrites) void refreshReadonlyFinanceProjection(household.id,uid).catch(()=>console.warn('Finansista: podsumowanie nie zostalo odswiezone.'));
         // Don't overwrite if the user is in the middle of active local typing/mutation
         if (hasUnsavedLocalChanges.current && hasPendingWrites) return;
 

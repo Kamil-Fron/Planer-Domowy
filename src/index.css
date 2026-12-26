@@ -40,3 +40,98 @@ html.privacy-mode .privacy-blur:active,
 html.privacy-mode .privacy-blur:focus {
   filter: none !important;
 }
+
+/* Visual-only palette; no storage or synchronization changes. */
+:root {
+  color-scheme:light;
+  --canvas:#f2f6f7; --paper:#fff; --ink:#132a36; --muted:#526776;
+  --accent:#08776f; --tint:#e2f5f1; --line:#dce6e9;
+  --chart-label:#506474; --chart-grid:#dce5eb;
+  --font-sans:"Segoe UI Variable","Segoe UI",-apple-system,BlinkMacSystemFont,system-ui,sans-serif;
+  --color-slate-50:#f5f8fa; --color-slate-100:#eaf0f3; --color-slate-200:var(--line);
+  --color-slate-400:#617484; --color-slate-500:#536776; --color-slate-900:#132a36;
+  --color-indigo-50:#effaf8; --color-indigo-100:var(--tint); --color-indigo-200:#a5e0d6;
+  --color-indigo-300:#6dcfc1; --color-indigo-400:#36ad9f; --color-indigo-500:#0c8b80;
+  --color-indigo-600:var(--accent); --color-indigo-700:#05645c; --color-indigo-800:#08554f; --color-indigo-900:#0b453e;
+  --color-emerald-600:#09774f; --color-rose-600:#bf2346;
+  --shadow-xs:0 2px 3px #18394a04,0 6px 18px #18394a04;
+}
+html,body,.planner-app {background:var(--canvas);color:var(--ink);font-family:var(--font-sans);font-variant-numeric:tabular-nums}
+html {scroll-padding:8rem 0 6rem}
+.planner-app main,.planner-app main > *,.planner-app .grid > * {min-width:0}
+.planner-app main > .max-w-7xl {padding-inline:clamp(1rem,3vw,2rem)}
+.planner-app main :is(h1,h2) {letter-spacing:-.025em;line-height:1.28;text-wrap:balance}
+.planner-app h3 {letter-spacing:-.012em}
+button,select,summary {cursor:pointer;touch-action:manipulation}
+button:disabled {cursor:not-allowed}
+:focus-visible {outline:3px solid #188cfa!important;outline-offset:3px;box-shadow:0 0 0 3px var(--paper)!important}
+.planner-app :where(input,textarea,select){min-width:0;max-width:100%;accent-color:var(--accent)}
+.planner-app :where(input,textarea)::placeholder{color:var(--muted)}
+.planner-app :where(.text-\[10px\],.text-\[11px\]):not(.truncate){font-size:.72rem;line-height:1.45}
+.planner-app main .text-xs {font-size:.82rem;line-height:1.45}
+.planner-app .rounded-2xl.bg-white {border-color:var(--line);box-shadow:0 3px 14px #15364708}
+.planner-app header {background:color-mix(in srgb,var(--paper) 96%,transparent);padding-top:env(safe-area-inset-top)}
+.planner-app header nav button {min-height:36px;font-size:.81rem;border-radius:10px}
+.planner-app header nav button[aria-current=page]{background:var(--tint);color:var(--accent);box-shadow:none}
+.planner-app header nav button[aria-current=page] svg{color:currentColor}
+.month-picker select {min-width:0;width:100%;font-size:.85rem}
+.planner-app header>div>div:first-child>button,.planner-app header [title^=Menu]{min-height:36px}
+#global-quick-add-fab{box-shadow:0 6px 20px #043d4133;border-color:#ffffff30}
+.balance-card {
+  isolation:isolate;background:linear-gradient(112deg,#0b2d3b,#103c46 53%,#12655e);
+  border-color:#25515b;color:white;box-shadow:0 5px 16px #10334515;
+}
+.balance-card::before{
+  content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;
+  background:repeating-radial-gradient(ellipse 52% 108% at 108% 110%,transparent 0 14px,#8befd621 15px 16px,transparent 17px 20px);
+  mask-image:linear-gradient(125deg,transparent 42%,black);
+}
+.balance-card :is(.text-slate-400,.text-slate-500,.text-slate-300){color:#c3dce2}
+.balance-card :is(.text-emerald-400,.text-emerald-300){color:#83f4d0}
+.balance-card .text-rose-400{color:#ffabb6}
+.balance-card .border-t{border-color:#ffffff26}
+.balance-card .privacy-blur {overflow-wrap:anywhere;letter-spacing:-.025em}
+#dashboard-net-balance-card>p{font-size:clamp(1.95rem,3vw,2.7rem);font-weight:680;line-height:1.25;color:#fff}
+#dashboard-net-balance-card>p.text-rose-400{color:#ffabb6}
+.balance-card [role=button]:hover {background:#ffffff10}
+.dashboard-view h3 {font-size:1rem}
+.quick-actions {flex:1;align-items:stretch}
+.quick-actions button {position:relative;padding:1rem;gap:.65rem;background:var(--color-slate-50);border-color:transparent;border-radius:15px}
+.quick-actions button>div {border-radius:11px;padding:.65rem}
+.quick-actions button svg {width:1.22rem;height:1.22rem}
+.quick-actions button:nth-child(1)>div{background:#d7f5ed;color:#066b58}
+.quick-actions button:nth-child(2)>div{background:#e5e6ff;color:#4b48a3}
+.quick-actions button:nth-child(3)>div{background:#ffebcf;color:#914806}
+.quick-actions button:nth-child(4)>div{background:#d7ebff;color:#175d91}
+.quick-actions button::after{content:"↗";position:absolute;right:12px;top:10px;color:var(--muted);font-size:1rem}
+.quick-actions button:hover{border-color:var(--color-indigo-300);background:var(--tint);transform:translateY(-2px)}
+@media (max-width:767px){
+  html{scroll-padding:5rem 0 9rem}
+  .planner-app header>div>div:first-child{gap:.44rem}
+  .planner-app header .brand-name{display:none}
+  .planner-app header .month-picker{flex:1 1 0;max-width:165px;padding-inline:.45rem;min-height:38px;overflow:hidden}
+  .month-picker select{font-size:.79rem}
+  .planner-app header>div>div:first-child>button,.planner-app header [title^=Menu]{padding-inline:.5rem;min-width:37px;min-height:38px;justify-content:center}
+  .planner-app header [title^=Menu]{max-width:66px}
+  .planner-app header [title^=Menu] .truncate{display:none}
+  .planner-app main{padding-bottom:calc(10rem + env(safe-area-inset-bottom))}
+  .planner-app main > .max-w-7xl {padding-top:1rem}
+  .planner-app main .p-6{padding:1rem}
+  .planner-app .dashboard-view>.grid:first-child{gap:.85rem}
+  .balance-card .grid p{font-size:1rem}
+  .quick-actions button {flex-direction:row;align-items:center;justify-content:flex-start;padding:.8rem .7rem;gap:.55rem}
+  .quick-actions button span{margin-top:0;font-size:.78rem}
+  .quick-actions button>div{padding:.49rem}
+  .quick-actions button::after{display:none}
+  .planner-app :where(input:not([type=checkbox],[type=radio],[type=file]),textarea){font-size:16px}
+  .safe-area-pb{padding-bottom:calc(.4rem + env(safe-area-inset-bottom));background:var(--paper)}
+  .safe-area-pb button{min-height:48px;min-width:0}
+  #global-quick-add-fab{padding:.75rem;min-height:46px;transform:translateY(calc(-1 * env(safe-area-inset-bottom)))}
+  #global-quick-add-fab>span{display:none}
+  .planner-app :where(.max-h-\[90vh\],.max-h-\[95vh\]){max-height:calc(95dvh - env(safe-area-inset-bottom) - env(safe-area-inset-top))}
+  .planner-app .overflow-y-auto{overscroll-behavior:contain}
+}
+@media(max-width:365px){.month-picker>svg{display:none}.balance-card .rounded-full{font-size:.68rem}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:1ms!important;transition-duration:1ms!important;animation-iteration-count:1!important}}
+
+@media (max-width:365px){.balance-heading{flex-wrap:wrap;justify-content:flex-start}.balance-heading .truncate{white-space:normal;overflow:visible;text-overflow:clip}.balance-heading>.rounded-full{flex-shrink:0}}

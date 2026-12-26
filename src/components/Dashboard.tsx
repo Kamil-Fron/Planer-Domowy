@@ -284,17 +284,18 @@ export const Dashboard: React.FC<DashboardProps> = ({
     return s + effectivePayment;
   }, 0);
 
+  const plnDisplay = new Intl.NumberFormat('pl-PL', {minimumFractionDigits:2,maximumFractionDigits:2});
   const activeBankDebt = debts.find((d) => (d.isBankLoan || d.category === 'kredyt_bankowy') && (d.currentRemaining ?? 0) > 0);
   const primaryBankDebt = activeBankDebt || debts.find((d) => d.isBankLoan || d.category === 'kredyt_bankowy');
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+    <div className="dashboard-view max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
       {/* 1. Top Balance Banner & Quick Action Buttons */}
       <div className="grid grid-cols-1 lg:grid-cols-4 gap-4">
         {/* Main Balance Card with Touch Swipe for Mobile Month Switching */}
         <div
           {...touchHandlers}
-          className={`lg:col-span-2 bg-slate-900 text-white rounded-2xl p-6 shadow-xs relative overflow-hidden flex flex-col justify-between border transition-all duration-200 select-none touch-pan-y ${
+          className={`balance-card lg:col-span-2 bg-slate-900 text-white rounded-2xl p-6 shadow-xs relative overflow-hidden flex flex-col justify-between border transition-all duration-200 select-none touch-pan-y ${
             swipeFeedback === 'next'
               ? '-translate-x-1.5 opacity-90 border-indigo-500/50'
               : swipeFeedback === 'prev'
@@ -310,7 +311,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
             </div>
           )}
           <div>
-            <div className="flex items-center justify-between gap-2">
+            <div className="balance-heading flex items-center justify-between gap-2">
               <div className="flex items-center space-x-2 min-w-0">
                 <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 truncate">
                   Stan Budżetu • {selectedMonth}
@@ -336,7 +337,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
             </div>
 
             <div
-              id="dashboard-net-balance-card"
+              id="dashboard-net-balance-card" role="button" tabIndex={0} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.currentTarget.click()}}}
               onClick={() => onNavigate('transactions', { transactionFilter: 'all' })}
               className="mt-4 p-2.5 -m-2.5 rounded-2xl hover:bg-slate-800/80 cursor-pointer transition-all group/balance"
               title="Kliknij, aby przejść do wszystkich transakcji"
@@ -355,14 +356,14 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 }`}
               >
                 {balance >= 0 ? '+' : ''}
-                {balance.toFixed(2)} <span className="text-lg font-bold text-slate-300">PLN</span>
+                {plnDisplay.format(balance)} <span className="text-lg font-bold text-slate-300">PLN</span>
               </p>
               {futureExpense > 0 && (
                 <div className="mt-2 inline-flex items-center space-x-1.5 text-xs text-slate-300 bg-slate-800/80 border border-slate-700/60 px-2.5 py-1 rounded-lg">
                   <CalendarClock className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
                   <span>
                     <strong className={`privacy-blur ${projectedBalance >= 0 ? 'text-emerald-400 font-bold' : 'text-rose-400 font-bold'}`}>
-                      {projectedBalance >= 0 ? '+' : ''}{projectedBalance.toFixed(2)} zł
+                      {projectedBalance >= 0 ? '+' : ''}{plnDisplay.format(projectedBalance)} zł
                     </strong>
                     <span className="text-slate-400 ml-1.5">po opłaceniu zleconego rachunku</span>
                   </span>
@@ -374,7 +375,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
           <div className="mt-6 pt-4 border-t border-slate-800">
             <div className="grid grid-cols-2 gap-4">
               <div
-                id="dashboard-income-card"
+                id="dashboard-income-card" role="button" tabIndex={0} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.currentTarget.click()}}}
                 onClick={() => onNavigate('transactions', { transactionFilter: 'income' })}
                 className="p-2 -m-2 rounded-xl hover:bg-slate-800/80 cursor-pointer transition-all group/inc active:scale-98"
                 title="Kliknij, aby przejść do transakcji z filtrem: tylko wpłaty i dochody"
@@ -384,13 +385,13 @@ export const Dashboard: React.FC<DashboardProps> = ({
                   <span>Wpłaty & Dochody</span>
                 </span>
                 <p className="text-lg font-bold text-emerald-400 mt-0.5 flex items-center justify-between">
-                  <span className="privacy-blur">+{totalIncome.toFixed(2)} zł</span>
+                  <span className="privacy-blur">+{plnDisplay.format(totalIncome)} zł</span>
                   <span className="text-[11px] text-slate-500 group-hover/inc:text-slate-300 transition-colors">→</span>
                 </p>
               </div>
 
               <div
-                id="dashboard-expense-card"
+                id="dashboard-expense-card" role="button" tabIndex={0} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.currentTarget.click()}}}
                 onClick={() => onNavigate('transactions', { transactionFilter: 'expense' })}
                 className="p-2 -m-2 rounded-xl hover:bg-slate-800/80 cursor-pointer transition-all group/exp active:scale-98"
                 title="Kliknij, aby przejść do transakcji z filtrem: tylko wydatki"
@@ -400,7 +401,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                   <span>Wydatki łączne</span>
                 </span>
                 <p className="text-lg font-bold text-rose-400 mt-0.5 flex items-center justify-between">
-                  <span className="privacy-blur">-{totalExpense.toFixed(2)} zł</span>
+                  <span className="privacy-blur">-{plnDisplay.format(totalExpense)} zł</span>
                   <span className="text-[11px] text-slate-500 group-hover/exp:text-slate-300 transition-colors">→</span>
                 </p>
                 {futureExpense > 0 && (
@@ -424,7 +425,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
             <h3 className="text-sm font-bold text-slate-900">Szybkie Akcje</h3>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+          <div className="quick-actions grid grid-cols-2 sm:grid-cols-4 gap-2.5">
             <button
               onClick={() => onNavigate('scanner')}
               className="p-3.5 rounded-xl bg-slate-50 hover:bg-slate-100 text-slate-900 border border-slate-200 text-left transition-all flex flex-col justify-between group cursor-pointer"

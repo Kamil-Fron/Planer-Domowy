@@ -156,41 +156,41 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
       </div>
 
       {/* Chart View Switcher Tabs */}
-      <div className="flex items-center space-x-2 bg-slate-100 p-1 rounded-2xl w-fit">
+      <div className="grid grid-cols-3 gap-1 bg-slate-100 p-1 rounded-2xl sm:w-fit">
         <button
-          onClick={() => setActiveChartTab('category')}
-          className={`flex items-center space-x-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all ${
+          onClick={() => setActiveChartTab('category')} aria-pressed={activeChartTab==='category'} aria-label="Struktura kategorii wydatków"
+          className={`flex items-center space-x-1 justify-center px-1 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all ${
             activeChartTab === 'category'
               ? 'bg-white text-slate-900 shadow-xs'
               : 'text-slate-600 hover:text-slate-900'
           }`}
         >
           <PieIcon className="w-4 h-4 text-indigo-600" />
-          <span>Struktura kategorii wydatków</span>
+          <span>Kategorie</span>
         </button>
 
         <button
-          onClick={() => setActiveChartTab('daily')}
-          className={`flex items-center space-x-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all ${
+          onClick={() => setActiveChartTab('daily')} aria-pressed={activeChartTab==='daily'} aria-label="Wykres dzienny wydatków"
+          className={`flex items-center space-x-1 justify-center px-1 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all ${
             activeChartTab === 'daily'
               ? 'bg-white text-slate-900 shadow-xs'
               : 'text-slate-600 hover:text-slate-900'
           }`}
         >
           <Activity className="w-4 h-4 text-emerald-600" />
-          <span>Wykres dzienny wydatków</span>
+          <span>Dni</span>
         </button>
 
         <button
-          onClick={() => setActiveChartTab('monthly')}
-          className={`flex items-center space-x-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all ${
+          onClick={() => setActiveChartTab('monthly')} aria-pressed={activeChartTab==='monthly'} aria-label="Porównanie miesięczne"
+          className={`flex items-center space-x-1 justify-center px-1 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all ${
             activeChartTab === 'monthly'
               ? 'bg-white text-slate-900 shadow-xs'
               : 'text-slate-600 hover:text-slate-900'
           }`}
         >
           <TrendingUp className="w-4 h-4 text-blue-600" />
-          <span>Porównanie miesięczne</span>
+          <span>Miesiące</span>
         </button>
       </div>
 
@@ -216,8 +216,8 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
                       data={categoryPieData}
                       cx="50%"
                       cy="50%"
-                      innerRadius={70}
-                      outerRadius={120}
+                      innerRadius="59%"
+                      outerRadius="85%"
                       paddingAngle={3}
                       dataKey="value"
                       label={({ name, percent }: any) => `${name} (${(percent * 100).toFixed(0)}%)`}
@@ -299,7 +299,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
             <div className="h-80 w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={dailyData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--chart-grid)" />
                   <XAxis dataKey="day" tick={{ fontSize: 11, fill: '#64748b' }} />
                   <YAxis tick={{ fontSize: 11, fill: '#64748b' }} />
                   <Tooltip
@@ -330,7 +330,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
           <div className="h-80 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={monthlyData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--chart-grid)" />
                 <XAxis dataKey="month" tick={{ fontSize: 11, fill: '#64748b' }} />
                 <YAxis tick={{ fontSize: 11, fill: '#64748b' }} />
                 <Tooltip

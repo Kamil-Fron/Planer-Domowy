@@ -3363,7 +3363,7 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] text-slate-800 flex flex-col antialiased selection:bg-indigo-600 selection:text-white font-sans">
+    <div className="planner-app min-h-screen bg-[#F8FAFC] text-slate-800 flex flex-col antialiased selection:bg-indigo-600 selection:text-white font-sans">
       {/* Real-time In-App Notification Banner (Mobile & Desktop) */}
       <InAppNotificationBanner
         notification={bannerNotification}

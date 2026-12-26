@@ -441,15 +441,15 @@ export const Navbar: React.FC<NavbarProps> = ({
               <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-indigo-600 flex items-center justify-center text-white shadow-xs group-hover:bg-indigo-700 transition-colors flex-shrink-0">
                 <Wallet className="w-4 h-4 sm:w-5 sm:h-5" />
               </div>
-              <span className="font-bold text-sm sm:text-lg text-slate-900 tracking-tight whitespace-nowrap">
+              <span className="brand-name font-bold text-sm sm:text-lg text-slate-900 tracking-tight whitespace-nowrap">
                 Planer Budżetu
               </span>
             </div>
 
             {/* Center Month Selector */}
-            <div className="flex items-center space-x-1 sm:space-x-1.5 bg-slate-50 hover:bg-slate-100/80 px-2 sm:px-3 py-1 sm:py-1.5 rounded-xl border border-slate-200 text-xs transition-colors flex-shrink min-w-0">
+            <div className="month-picker flex items-center space-x-1 sm:space-x-1.5 bg-slate-50 hover:bg-slate-100/80 px-2 sm:px-3 py-1 sm:py-1.5 rounded-xl border border-slate-200 text-xs transition-colors flex-shrink min-w-0">
               <Calendar className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" />
-              <select
+              <select aria-label="Miesiąc budżetu"
                 value={selectedMonth}
                 onChange={(e) => onMonthChange(e.target.value)}
                 className="bg-transparent font-semibold text-slate-700 focus:outline-hidden cursor-pointer text-xs truncate"
@@ -1036,7 +1036,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               const isActive = activeTab === item.id;
               return (
                 <button
-                  key={item.id}
+                  key={item.id} aria-current={isActive?"page":undefined}
                   onClick={() => onTabChange(item.id)}
                   className={`flex items-center space-x-2 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap ${
                     isActive
